@@ -40,20 +40,29 @@ def eval_with_timeout(formula, max_time=3):
                 return eval(formula, {"__builtins__": {}}, {})
     except Exception as e:
         signal.alarm(0)
-        # print(f"Warning: Failed to eval {formula}, exception: {e}") # it's ok ignore wrong calculator usage
         return None
+
+# Maximum allowed length for calculator expressions to prevent DoS
+MAX_EXPR_LENGTH = 1000
 
 def use_calculator(expr):
     """
     Evaluate a Python expression safely.
     Supports both math expressions and string operations like .count()
     """
+    # Reject overly long expressions to prevent DoS
+    if len(expr) > MAX_EXPR_LENGTH:
+        return None
+
     # Remove commas from numbers
     expr = expr.replace(",", "")
 
     # Check if it's a pure math expression (old behavior)
     if all([x in "0123456789*+-/.() " for x in expr]):
         if "**" in expr:  # disallow power operator
+            return None
+        # Reject deeply nested parentheses to prevent stack exhaustion
+        if expr.count("(") > 20:
             return None
         return eval_with_timeout(expr)
 
@@ -66,7 +75,8 @@ def use_calculator(expr):
     # Disallow dangerous patterns
     dangerous_patterns = ['__', 'import', 'exec', 'eval', 'compile', 'open', 'file',
                          'input', 'raw_input', 'globals', 'locals', 'vars', 'dir',
-                         'getattr', 'setattr', 'delattr', 'hasattr']
+                         'getattr', 'setattr', 'delattr', 'hasattr', 'type',
+                         'class', 'lambda', 'breakpoint']
     expr_lower = expr.lower()
     if any(pattern in expr_lower for pattern in dangerous_patterns):
         return None
